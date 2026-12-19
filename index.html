@@ -1,0 +1,622 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="StudySprint: log study sessions, spot weak or neglected subjects, and track your weekly study-hours goal." />
+  <meta name="theme-color" content="#14130f" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 100 100%27%3E%3Ctext y=%27.9em%27 font-size=%2790%27%3E%E2%9A%A1%3C/text%3E%3C/svg%3E" />
+  <title>StudySprint — Smart Study Planner</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js" defer></script>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <!-- FIRST-RUN STUDENT ONBOARDING MODAL -->
+  <div id="onboardingModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="onboardingTitle">
+    <div class="modal-card modal-wide">
+      <div class="modal-badge">Student Setup</div>
+      <h2 id="onboardingTitle">What should we call you?</h2>
+      <p class="small-hint">
+        Personalize your workspace. A nickname is fine — nothing leaves your browser. You can also try the fictional sample profile.
+      </p>
+
+      <form id="onboardingForm" novalidate>
+        <div class="form-grid">
+          <div class="form-group">
+            <label for="profileName">Name or nickname *</label>
+            <input type="text" id="profileName" placeholder="e.g., Riya" maxlength="40" required />
+          </div>
+
+          <div class="form-group">
+            <label for="profileClass">Class / Grade *</label>
+            <select id="profileClass" required>
+              <option value="">Select class...</option>
+              <option value="Class 8">Class 8</option>
+              <option value="Class 9">Class 9</option>
+              <option value="Class 10">Class 10</option>
+              <option value="Class 11">Class 11</option>
+              <option value="Class 12">Class 12</option>
+              <option value="Dropper / Target Prep">Dropper / Target Prep</option>
+            </select>
+          </div>
+
+          <div class="form-group hidden" id="streamGroup">
+            <label for="profileStream">Stream (Class 11–12)</label>
+            <select id="profileStream">
+              <option value="PCM">PCM (Physics, Chemistry, Maths)</option>
+              <option value="PCB">PCB (Physics, Chemistry, Biology)</option>
+              <option value="PCMB">PCMB</option>
+              <option value="Commerce">Commerce</option>
+              <option value="Humanities">Humanities</option>
+            </select>
+          </div>
+
+          <div class="form-group">
+            <label for="profileMedium">Education Medium *</label>
+            <select id="profileMedium" required>
+              <option value="English">English Medium</option>
+              <option value="Hindi">Hindi Medium</option>
+              <option value="Bilingual / Other">Bilingual / Other</option>
+            </select>
+          </div>
+        </div>
+
+        <div id="onboardingError" class="form-error hidden" role="alert"></div>
+
+        <div class="modal-actions space-between">
+          <button type="button" id="useSampleProfileBtn" class="btn btn-secondary btn-sm">
+            Use Fictional Sample (Riya)
+          </button>
+          <div class="modal-actions-right">
+            <button type="button" id="closeProfileBtn" class="btn btn-ghost btn-sm hidden">Cancel</button>
+            <button type="submit" class="btn btn-primary">Save &amp; Start</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- TOP NAVIGATION BAR -->
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <div class="brand">
+        <span class="brand-badge" aria-hidden="true">⚡</span>
+        <div>
+          <div class="brand-title-row">
+            <h1>StudySprint</h1>
+            <span id="studentPill" class="student-pill">Student Mode</span>
+          </div>
+          <p class="subtitle" id="studentMetaSubtitle">Your study log, with opinions</p>
+        </div>
+      </div>
+
+      <nav class="mode-tabs" aria-label="Workspace Views">
+        <button type="button" class="tab-btn active" data-view="plannerView" aria-current="page">Planner</button>
+        <button type="button" class="tab-btn" data-view="hubsView">Books &amp; Videos</button>
+        <button type="button" class="tab-btn" data-view="breakView" id="breakTabBtn">
+          5m Break <span id="breakTabStatus" class="lock-tag">Locked</span>
+        </button>
+        <button type="button" class="tab-btn" data-view="parentView">Parent View</button>
+        <button type="button" class="tab-btn" data-view="wellnessView">Mind Reset</button>
+      </nav>
+
+      <div class="topbar-actions">
+        <div class="streak-pill" title="Consecutive days with study logs">
+          🔥 <span id="streakCount">0</span>d streak
+        </div>
+        <button id="editProfileBtn" class="btn btn-ghost btn-sm" type="button">Profile</button>
+        <button id="loadSampleBtn" class="btn btn-secondary btn-sm" type="button">Sample Data</button>
+        <button id="exportBtn" class="btn btn-ghost btn-sm" type="button">Export CSV</button>
+        <button id="clearAllBtn" class="btn btn-ghost btn-sm" type="button">Clear Data</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container main-grid">
+    <!-- ==================== VIEW 1: MAIN PLANNER ==================== -->
+    <div id="plannerView" class="view-panel active">
+      <section class="hero" aria-label="Welcome">
+        <div class="hero-copy">
+          <span class="hero-ribbon">Made by a student, for students</span>
+          <h2 class="hero-title">Hey <span id="heroName" class="accent-text">there</span>,<br />know where your study time goes.</h2>
+          <p class="hero-sub">Log sessions, spot weak or neglected subjects, and smash your weekly goal. No login — your data stays in your browser.</p>
+          <div class="hero-cta">
+            <button type="button" class="btn btn-primary" data-jump="formSection">+ Log a session</button>
+            <button type="button" class="btn btn-secondary" data-jump="chatInput">💬 Ask the coach</button>
+          </div>
+        </div>
+        <div class="hero-stats">
+          <div class="hero-stat"><b id="heroHours">0.0</b><span>hrs this week</span></div>
+          <div class="hero-stat"><b id="heroSessions">0</b><span>sessions</span></div>
+          <div class="hero-stat"><b id="heroStreak">0</b><span>day streak</span></div>
+        </div>
+      </section>
+
+      <details class="card tour" open>
+        <summary>🏆 Judges: 60-second tour of all 6 required features</summary>
+        <div class="tour-grid">
+          <button type="button" data-jump="formSection"><b>F1</b> Add &amp; validate an entry</button>
+          <button type="button" data-jump="sec-history"><b>F2</b> Saved history (refresh-proof)</button>
+          <button type="button" data-jump="sec-history"><b>F3</b> Edit &amp; delete live-updates</button>
+          <button type="button" data-jump="searchInput"><b>F4</b> Search &amp; filter</button>
+          <button type="button" data-jump="sec-dashboard"><b>F5</b> Goal, charts &amp; progress</button>
+          <button type="button" data-jump="sec-alerts"><b>F6</b> Smart dated alerts</button>
+        </div>
+      </details>
+
+      <!-- F6: SMART ALERTS -->
+      <section id="sec-alerts" class="card alerts-section" aria-label="Smart Study Alerts">
+        <div class="section-header">
+          <h2>Heads up</h2>
+          <span class="badge-live">Live</span>
+        </div>
+        <div id="smartAlertsList" class="alerts-grid" aria-live="polite"></div>
+      </section>
+
+      <!-- F5: GOAL & DASHBOARD METRICS -->
+      <section id="sec-dashboard" class="metrics-row" aria-label="Study Metrics">
+        <div class="card metric-card">
+          <span class="metric-label">Studied (Last 7 Days)</span>
+          <div class="metric-value" id="totalHoursWeek">0.0 hrs</div>
+          <span class="metric-sub" id="totalMinutesWeek">0 minutes logged</span>
+        </div>
+
+        <div class="card metric-card">
+          <div class="metric-top-row">
+            <span class="metric-label">Weekly Goal</span>
+            <button id="editGoalBtn" class="link-btn" type="button">Edit Target</button>
+          </div>
+          <div class="metric-value"><span id="goalHoursDisplay">10</span> hrs</div>
+          <div class="progress-wrap">
+            <div class="progress-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="goalProgressWrap">
+              <div class="progress-fill" id="goalProgressBar" style="width: 0%"></div>
+            </div>
+            <span class="progress-pct" id="goalProgressPct">0%</span>
+          </div>
+        </div>
+
+        <div class="card metric-card">
+          <span class="metric-label">Weakest Subject (Lowest Confidence)</span>
+          <div class="metric-value warning-text" id="weakestSubject">—</div>
+          <span class="metric-sub" id="weakestSubjectDetail">Log sessions to analyze</span>
+        </div>
+
+        <div class="card metric-card">
+          <div class="metric-top-row">
+            <span class="metric-label">Exam Countdown</span>
+            <button id="editExamBtn" class="link-btn" type="button">Set Exam</button>
+          </div>
+          <div class="metric-value" id="examDaysDisplay">—</div>
+          <span class="metric-sub" id="examNameDisplay">No upcoming exam set</span>
+        </div>
+      </section>
+
+      <section class="card xp-card" aria-label="Level, quest and badges">
+        <div class="xp-top">
+          <div>
+            <div class="xp-level" id="xpLevel">Lvl 1 · Noob</div>
+            <div class="muted-text" id="xpDetail">0 / 60 XP</div>
+          </div>
+          <div class="quest" id="questBox"></div>
+        </div>
+        <div class="progress-bar xp-bar-track"><div class="progress-fill" id="xpBar" style="width: 0%"></div></div>
+        <div id="badgeRow" class="badge-row"></div>
+      </section>
+
+      <!-- CHARTS + AI STUDY COACH & FOCUS TIMER -->
+      <section class="two-col-grid">
+        <div class="card charts-card">
+          <div class="section-header">
+            <h2>Study Time by Subject (Last 7 Days)</h2>
+            <span class="muted-text">Hours per subject</span>
+          </div>
+          <div class="chart-container">
+            <canvas id="subjectChart" role="img" aria-label="Hours studied per subject in the last 7 days"></canvas>
+          </div>
+          <div class="subchart-header">
+            <span class="muted-text">Daily trend (last 7 days)</span>
+          </div>
+          <div class="chart-container chart-container-sm">
+            <canvas id="dailyChart" role="img" aria-label="Hours studied per day over the last 7 days"></canvas>
+          </div>
+        </div>
+
+        <div class="stack-col">
+          <!-- ADAPTIVE PATTERN & HABIT AI -->
+          <div class="card coach-card">
+            <div class="section-header">
+              <h2>Study Coach &amp; Habit Insights</h2>
+              <div class="coach-controls">
+                <label class="toggle-chip" title="Step-by-step concept breakdowns and active recall prompts">
+                  <input type="checkbox" id="deepLearningToggle" />
+                  <span>Deep Learning Mode</span>
+                </label>
+                <button id="toggleApiKeyBtn" class="link-btn" type="button">Groq Key</button>
+              </div>
+            </div>
+
+            <div id="apiKeyBox" class="api-key-box hidden">
+              <p class="small-hint">
+                Runs locally from your study logs by default. Optionally add a Groq API key (stored only in your browser — never commit keys to GitHub) for <code>gpt-oss</code> coaching:
+              </p>
+              <div class="inline-form">
+                <select id="groqModelSelect" aria-label="Groq GPT-OSS Model">
+                  <option value="openai/gpt-oss-20b">openai/gpt-oss-20b (Fast)</option>
+                  <option value="openai/gpt-oss-120b">openai/gpt-oss-120b (Thorough)</option>
+                </select>
+                <input type="password" id="groqApiKeyInput" placeholder="gsk_... (optional)" autocomplete="off" />
+                <button id="saveApiKeyBtn" class="btn btn-secondary btn-sm" type="button">Save</button>
+                <button id="clearApiKeyBtn" class="btn btn-ghost btn-sm hidden" type="button">Clear Key</button>
+              </div>
+              <p id="apiKeyStatus" class="small-hint api-key-status"></p>
+            </div>
+
+            <div class="audience-switch" role="tablist" aria-label="Coach Audience">
+              <button type="button" class="mini-tab active" role="tab" aria-selected="true" data-audience="student">For Student</button>
+              <button type="button" class="mini-tab" role="tab" aria-selected="false" data-audience="parent">For Parent</button>
+            </div>
+
+            <div id="aiCoachOutput" class="coach-output" aria-live="polite"></div>
+            <button id="refreshCoachBtn" class="btn btn-secondary btn-sm" type="button">
+              Analyze Habits &amp; Refresh
+            </button>
+
+            <div class="chat-box">
+              <h3 class="chat-title">💬 Talk to your coach</h3>
+              <div id="chatLog" class="chat-log" aria-live="polite"></div>
+              <div class="chat-chips">
+                <button type="button" class="chip" data-ask="What should I study today?">What should I study today?</button>
+                <button type="button" class="chip" data-ask="How is my week going?">How's my week?</button>
+                <button type="button" class="chip" data-ask="I feel stressed about exams">I'm stressed</button>
+              </div>
+              <div class="inline-form">
+                <input type="text" id="chatInput" placeholder="Ask anything about your studies..." maxlength="200" aria-label="Message your study coach" />
+                <button type="button" id="chatSendBtn" class="btn btn-primary btn-sm">Send</button>
+              </div>
+              <p class="small-hint chat-note">Works offline from your logs. Add a Groq key for smarter replies.</p>
+            </div>
+          </div>
+
+          <!-- FOCUS SPRINT TIMER -->
+          <div class="card timer-card">
+            <div class="section-header">
+              <h2>Focus Sprint Timer</h2>
+              <div class="timer-presets" role="group" aria-label="Timer duration presets">
+                <button type="button" class="chip active" data-mins="25">25m</button>
+                <button type="button" class="chip" data-mins="45">45m</button>
+                <button type="button" class="chip" data-mins="60">60m</button>
+              </div>
+            </div>
+            <div class="timer-display" id="timerDisplay" aria-live="off">25:00</div>
+            <div class="timer-controls">
+              <button type="button" id="timerStartBtn" class="btn btn-primary btn-sm">Start</button>
+              <button type="button" id="timerResetBtn" class="btn btn-ghost btn-sm">Reset</button>
+              <button type="button" id="timerLogBtn" class="btn btn-secondary btn-sm">Log Elapsed</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- F1 & F3: LOG / EDIT STUDY SESSION -->
+      <section class="card" id="formSection">
+        <div class="section-header">
+          <h2 id="formTitle">Log Study Session</h2>
+          <button type="button" id="cancelEditBtn" class="btn btn-ghost btn-sm hidden">Cancel Edit</button>
+        </div>
+
+        <form id="studyForm" novalidate>
+          <input type="hidden" id="editSessionId" />
+          <div class="form-grid">
+            <div class="form-group">
+              <label for="sessionDate">Date *</label>
+              <input type="date" id="sessionDate" required />
+            </div>
+
+            <div class="form-group">
+              <label for="sessionSubject">Subject *</label>
+              <select id="sessionSubject" required>
+                <option value="">Select subject...</option>
+                <option value="Science">Science</option>
+                <option value="Maths">Maths</option>
+                <option value="Physics">Physics</option>
+                <option value="Chemistry">Chemistry</option>
+                <option value="Biology">Biology</option>
+                <option value="English">English</option>
+                <option value="Computer Science">Computer Science</option>
+                <option value="Social Science">Social Science</option>
+                <option value="Custom">+ Custom Subject</option>
+              </select>
+            </div>
+
+            <div class="form-group hidden" id="customSubjectGroup">
+              <label for="customSubjectInput">Custom Subject Name *</label>
+              <input type="text" id="customSubjectInput" placeholder="e.g., Sanskrit" maxlength="40" />
+            </div>
+
+            <div class="form-group">
+              <label for="sessionTopic">Topic / Focus (Optional)</label>
+              <input type="text" id="sessionTopic" placeholder="e.g., Algebra, Chemical Bonding" maxlength="60" />
+            </div>
+
+            <div class="form-group">
+              <label for="sessionMinutes">Minutes Studied *</label>
+              <input type="number" id="sessionMinutes" min="1" max="1440" placeholder="e.g., 45" required />
+            </div>
+
+            <div class="form-group">
+              <label id="confidenceLabel">Confidence (1 = Low, 5 = High) *</label>
+              <div class="confidence-selector" id="confidenceSelector" role="radiogroup" aria-labelledby="confidenceLabel">
+                <button type="button" class="conf-btn" data-val="1" role="radio" aria-checked="false">1</button>
+                <button type="button" class="conf-btn" data-val="2" role="radio" aria-checked="false">2</button>
+                <button type="button" class="conf-btn active" data-val="3" role="radio" aria-checked="true">3</button>
+                <button type="button" class="conf-btn" data-val="4" role="radio" aria-checked="false">4</button>
+                <button type="button" class="conf-btn" data-val="5" role="radio" aria-checked="false">5</button>
+              </div>
+              <input type="hidden" id="sessionConfidence" value="3" />
+            </div>
+          </div>
+
+          <div id="formError" class="form-error hidden" role="alert"></div>
+
+          <div class="form-actions">
+            <button type="submit" id="submitBtn" class="btn btn-primary">Add Study Session</button>
+          </div>
+        </form>
+      </section>
+
+      <!-- STICKY NOTES BOARD -->
+      <section class="card" aria-label="Sticky Notes">
+        <div class="section-header">
+          <h2>Quick Sticky Notes</h2>
+          <span class="muted-text">Pinned formulas, doubts &amp; revision reminders</span>
+        </div>
+
+        <div class="sticky-composer">
+          <input type="text" id="stickyInput" placeholder="Write a quick reminder (e.g., Revise quadratic formula before quiz)..." maxlength="120" aria-label="Sticky note text" />
+          <select id="stickyColor" aria-label="Sticky note color">
+            <option value="amber">Amber</option>
+            <option value="blue">Slate Blue</option>
+            <option value="emerald">Sage Mint</option>
+          </select>
+          <button type="button" id="addStickyBtn" class="btn btn-secondary btn-sm">Add Note</button>
+        </div>
+
+        <div id="stickyNotesGrid" class="sticky-grid"></div>
+      </section>
+
+      <!-- F2 & F4: SAVED HISTORY + FILTER / SEARCH -->
+      <section id="sec-history" class="card">
+        <div class="section-header history-header">
+          <div>
+            <h2>Your grind history</h2>
+            <p class="muted-text" id="historyCountLabel">0 sessions recorded</p>
+          </div>
+
+          <div class="filter-bar">
+            <input type="search" id="searchInput" placeholder="Search subject or topic..." aria-label="Search sessions" />
+            <select id="filterSubject" aria-label="Filter by subject">
+              <option value="ALL">All Subjects</option>
+            </select>
+            <select id="filterRange" aria-label="Filter by date range">
+              <option value="ALL">All Time</option>
+              <option value="7">Last 7 Days</option>
+              <option value="14">Last 14 Days</option>
+              <option value="30">Last 30 Days</option>
+              <option value="CUSTOM">Custom Range</option>
+            </select>
+          </div>
+        </div>
+
+        <div id="customDateRangeRow" class="custom-range-row hidden">
+          <label>From: <input type="date" id="filterFromDate" /></label>
+          <label>To: <input type="date" id="filterToDate" /></label>
+        </div>
+
+        <div id="historyList" class="history-list"></div>
+      </section>
+    </div>
+
+    <!-- ==================== VIEW 2: IN-APP BOOKS & VIDEO HUB ==================== -->
+    <div id="hubsView" class="view-panel">
+      <section class="card">
+        <div class="section-header">
+          <div>
+            <h2>In-App Books &amp; Video Hub</h2>
+            <p class="muted-text">Browse NCERT / ePathshala textbooks and One-Shot / Lecture queues from one place</p>
+          </div>
+          <button type="button" class="btn btn-ghost btn-sm" data-back-planner>← Back to Planner</button>
+        </div>
+
+        <div class="hub-controls-grid">
+          <div class="form-group">
+            <label for="hubSourceType">Hub Mode</label>
+            <select id="hubSourceType">
+              <option value="video">One-Shot &amp; Lecture Finder</option>
+              <option value="ncert">NCERT Textbooks Portal</option>
+              <option value="epathshala">ePathshala Portal</option>
+            </select>
+          </div>
+
+          <div class="form-group">
+            <label for="hubSubject">Subject / Topic</label>
+            <input type="text" id="hubSubject" placeholder="e.g., Trigonometry, Chemical Bonding" />
+          </div>
+
+          <div class="form-group" id="videoFormatGroup">
+            <label for="hubFormat">Video Format</label>
+            <select id="hubFormat">
+              <option value="one shot revision">Quick One-Shot</option>
+              <option value="full lecture explanation">Full Lecture</option>
+              <option value="practice questions solved">Practice &amp; Numericals</option>
+            </select>
+          </div>
+
+          <div class="form-group">
+            <button type="button" id="launchHubBtn" class="btn btn-primary btn-sm">Build Study Guide</button>
+          </div>
+        </div>
+
+        <div id="videoSuggestionsRow" class="suggestions-strip"></div>
+        <div id="videoCards" class="video-grid"></div>
+
+        <div class="viewer-shell">
+          <div class="viewer-toolbar">
+            <span id="viewerStatusLabel" class="small-hint">Ready to build your study guide</span>
+            <a id="viewerExternalLink" href="https://epathshala.ncert.gov.in/" target="_blank" rel="noopener noreferrer" class="link-btn">
+              Open Resource ↗
+            </a>
+          </div>
+
+          <div id="viewerFallbackBanner" class="fallback-card hidden">
+            <strong>Your study guide</strong>
+            <p class="small-hint" id="fallbackReasonText">
+              These sites open in a new tab for safety. Use the checklist below, then log your session.
+            </p>
+            <div id="fallbackStudyGuide" class="fallback-guide"></div>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <!-- ==================== VIEW 3: TIMED 5-MINUTE BREAK CORNER ==================== -->
+    <div id="breakView" class="view-panel">
+      <section class="card">
+        <div class="section-header">
+          <div>
+            <h2>Timed 5-Minute Break Corner</h2>
+            <p class="muted-text">Unlocks for a strict 5-minute reset and auto-locks back to study mode when time ends</p>
+          </div>
+          <button type="button" class="btn btn-ghost btn-sm" data-back-planner>← Back to Planner</button>
+        </div>
+
+        <div class="break-banner">
+          <div>
+            <div class="break-status" id="breakStateText">Status: Locked (Study Mode)</div>
+            <div class="break-timer" id="breakCountdownDisplay">05:00</div>
+          </div>
+          <div class="timer-controls">
+            <button type="button" id="startBreakBtn" class="btn btn-primary">Start 5-Min Break</button>
+            <button type="button" id="lockBreakNowBtn" class="btn btn-ghost hidden">End Break &amp; Lock</button>
+          </div>
+        </div>
+
+        <div id="breakLockedNotice" class="locked-box">
+          <h3>Break Corner Locked</h3>
+          <p class="small-hint">
+            Click <strong>Start 5-Min Break</strong> to unlock mini-distraction prompts and quick resets for 5 minutes. When the timer hits <code>00:00</code>, this space automatically locks and returns you to your study planner.
+          </p>
+        </div>
+
+        <div id="breakUnlockedContent" class="hidden">
+          <div class="break-cards-grid">
+            <div class="mini-card">
+              <h3>20-20-20 Eye Reset</h3>
+              <p class="small-hint">Look at something ~20 feet away for 20 seconds, roll your shoulders, and drink water.</p>
+            </div>
+            <div class="mini-card">
+              <h3>Quick Mental Trivia / Puzzle</h3>
+              <p class="small-hint" id="breakTriviaText"></p>
+              <p class="small-hint hidden answer-text" id="breakAnswerText"></p>
+              <div class="timer-controls">
+                <button type="button" id="showAnswerBtn" class="btn btn-ghost btn-sm">Show Answer</button>
+                <button type="button" id="nextTriviaBtn" class="btn btn-secondary btn-sm">Next Brain Teaser</button>
+              </div>
+            </div>
+            <div class="mini-card">
+              <h3>Stretch &amp; Reset</h3>
+              <p class="small-hint">Stand up for 60 seconds away from your desk before the lock timer runs out.</p>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <!-- ==================== VIEW 4: PARENT PROGRESS VIEW ==================== -->
+    <div id="parentView" class="view-panel">
+      <section class="card">
+        <div class="section-header">
+          <div>
+            <h2>Parent Progress Summary</h2>
+            <p class="muted-text">Read-only overview of study consistency, weekly target progress, and focus areas</p>
+          </div>
+          <button type="button" class="btn btn-ghost btn-sm" data-back-planner>← Back to Planner</button>
+        </div>
+
+        <div id="parentSummaryCards" class="metrics-row"></div>
+
+        <div class="card nested-card parent-guidance-card">
+          <h3>AI Guidance for Parents</h3>
+          <div id="parentInsightsBox" class="coach-output"></div>
+        </div>
+      </section>
+    </div>
+
+    <!-- ==================== VIEW 5: MIND RESET & WELLNESS WINDOW ==================== -->
+    <div id="wellnessView" class="view-panel">
+      <section class="card">
+        <div class="section-header">
+          <div>
+            <h2>Mind Reset &amp; Study Wellness</h2>
+            <p class="muted-text">Calm breathing, exam-pressure check-in, and support resources</p>
+          </div>
+          <button type="button" class="btn btn-ghost btn-sm" data-back-planner>← Back to Planner</button>
+        </div>
+
+        <div class="two-col-grid">
+          <div class="mini-card">
+            <h3>Box Breathing Guide (4-4-4-4)</h3>
+            <p class="small-hint">Inhale 4s → Hold 4s → Exhale 4s → Hold 4s to steady focus before a tough topic.</p>
+            <div class="breath-box" id="breathPhaseDisplay" aria-live="polite">Ready to start</div>
+            <button type="button" id="toggleBreathingBtn" class="btn btn-secondary btn-sm">Start Guided Cycle</button>
+          </div>
+
+          <div class="mini-card">
+            <h3>Stress Check-In &amp; Support</h3>
+            <p class="small-hint">
+              Feeling overwhelmed by backlogs or exams? Break one chapter into a 15-minute minimum step instead of aiming for perfection.
+            </p>
+            <p class="small-hint support-note">
+              <strong>Support Note:</strong> This tool supports study habits and calm routines — it is not a medical or mental health service. If you or someone you know needs human support in India, you can reach <strong>Tele-MANAS</strong> at <code>14416</code> or <code>1800-891-4416</code>.
+            </p>
+          </div>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <!-- MODAL FOR GOAL / EXAM SETTINGS -->
+  <div id="settingsModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+    <div class="modal-card">
+      <h3 id="modalTitle">Update Weekly Goal</h3>
+      <div id="goalModalFields">
+        <label for="modalGoalInput">Target Study Hours per Week</label>
+        <input type="number" id="modalGoalInput" min="1" max="120" step="0.5" />
+      </div>
+      <div id="examModalFields" class="hidden">
+        <label for="modalExamName">Exam Name</label>
+        <input type="text" id="modalExamName" placeholder="e.g., Science Term Exam" maxlength="40" />
+        <label for="modalExamDate" class="field-spacing">Exam Date</label>
+        <input type="date" id="modalExamDate" />
+      </div>
+      <div id="modalError" class="form-error hidden" role="alert"></div>
+      <div class="modal-actions">
+        <button type="button" id="closeModalBtn" class="btn btn-ghost">Cancel</button>
+        <button type="button" id="saveModalBtn" class="btn btn-primary">Save</button>
+      </div>
+    </div>
+  </div>
+
+  <footer class="footer">
+    <div class="container">
+      <p><b>⚡ StudySprint</b> · built with ☕ and too many late nights by a 14-year-old · IAIB 2026</p>
+      <p class="small-hint">No login · data saved only in your browser · sample data is fictional · Chart.js, Groq (optional)</p>
+    </div>
+  </footer>
+
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+  <script src="app.js" defer></script>
+</body>
+</html>
